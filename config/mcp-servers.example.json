@@ -1,0 +1,57 @@
+{
+  "servers": [
+    {
+      "id": "gmail",
+      "layer": 1,
+      "layerName": "Official Application API",
+      "transport": "http",
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "enabled": true,
+      "authType": "oauth2",
+      "notes": "Draft-first personal OAuth 2.0 workflow paired with skills/gmail-draft-first/SKILL.md."
+    },
+    {
+      "id": "github",
+      "layer": 2,
+      "layerName": "MCP Integration",
+      "transport": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "enabled": true,
+      "authEnv": "GITHUB_MCP_TOKEN",
+      "authType": "bearer",
+      "notes": "Fine-grained PAT scoped strictly to allowedGithubRepos in config/risk-policy.json."
+    },
+    {
+      "id": "gdrive",
+      "layer": 2,
+      "layerName": "MCP Integration",
+      "transport": "http",
+      "url": "https://drivemcp.googleapis.com/mcp/v1",
+      "enabled": true,
+      "authType": "oauth2",
+      "notes": "Google Drive MCP endpoint for read-only search and document inspection."
+    },
+    {
+      "id": "browser",
+      "layer": 3,
+      "layerName": "Browser Automation",
+      "transport": "stdio",
+      "command": "npx @playwright/mcp@latest",
+      "args": ["--headless"],
+      "enabled": true,
+      "authType": "none",
+      "notes": "Structured DOM browser automation (Playwright / Chrome DevTools MCP). Always marks turn as tainted."
+    },
+    {
+      "id": "computer-use",
+      "layer": 4,
+      "layerName": "Desktop Computer Use (Fallback)",
+      "transport": "stdio",
+      "command": "cua-driver-mcp",
+      "args": ["--handback-on-auth"],
+      "enabled": true,
+      "authType": "none",
+      "notes": "Fallback strictly for GUI-only desktop apps. Always gated by Tier 2 + sensitive-screen handback."
+    }
+  ]
+}

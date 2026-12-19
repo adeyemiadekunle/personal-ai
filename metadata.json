@@ -1,0 +1,6 @@
+{
+  "name": "Personal AI Bot v2",
+  "description": "Local-first personal AI agent host daemon and remote-control PWA with AuthN/AuthZ separation, prompt-injection taint tracking, transactional SQLite WAL storage, FTS5 memory, and action-bound WebAuthn/TOTP step-up approvals.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

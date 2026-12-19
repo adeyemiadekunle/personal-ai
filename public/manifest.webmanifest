@@ -1,0 +1,9 @@
+{
+  "name": "Personal AI Bot v2",
+  "short_name": "FX Bot",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#0b111e",
+  "theme_color": "#0f172a",
+  "description": "Local-first personal AI agent remote control with AuthN/AuthZ separation, prompt-injection taint tracking, and biometric step-up approvals."
+}

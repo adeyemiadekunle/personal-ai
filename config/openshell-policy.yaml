@@ -1,0 +1,28 @@
+# OpenShell Sandbox Security Policy (https://github.com/ai-openshell/openshell)
+# Enforced at the Linux kernel level via Landlock LSM + default-deny network proxy.
+# Validate locally with: openshell policy lint config/openshell-policy.yaml
+
+version: 1
+
+filesystem:
+  include_workdir: true
+  read_only:
+    - /usr
+    - /lib
+    - /lib64
+    - /bin
+    - /etc/ssl/certs
+  read_write:
+    - /workspace
+    - /tmp
+
+landlock:
+  compatibility: hard_requirement
+
+process:
+  run_as_user: sandbox
+  run_as_group: sandbox
+
+# Strict deny-by-default egress: empty map blocks all outbound network access from shell.exec.
+# Host-only credentials (GitHub PAT, Gmail OAuth, GEMINI_API_KEY) NEVER enter the sandbox.
+network_policies: {}
