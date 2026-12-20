@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { OpenShellClient, type SandboxSpec } from "@ai-openshell/sdk";
 import { parse as parseYaml } from "yaml";
 import type { OpenShellConfig } from "../config/env.ts";
@@ -278,8 +279,23 @@ export async function runSandboxedCommand(params: {
       stderr = err instanceof Error ? err.message : `Failed to list ${safeRelPath ?? "."}`;
     }
   } else if (cmd === "git status" || cmd === "git diff --stat") {
-    exitCode = 1;
-    stderr = `"${cmd}" is unavailable in local-confined-fallback mode without spawning a host shell. Configure OPENSHELL_GATEWAY to run git commands inside an OpenShell sandbox.`;
+    // Read-only git commands executed directly against the local worktree.
+    // argv[0] is the git binary path; argv.slice(1) are the args.
+    try {
+      const result = execFileSync(argv[0], argv.slice(1), {
+        cwd: workspaceRoot,
+        encoding: "utf8",
+        timeout: 10000,
+        maxBuffer: 1024 * 1024
+      });
+      stdout = result.trim();
+      exitCode = 0;
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException & { exitCode?: number; stdout?: string; stderr?: string };
+      exitCode = e.exitCode ?? 1;
+      stdout = (e.stdout ?? "").toString().trim();
+      stderr = (e.stderr ?? e.message ?? `git ${cmd} failed`).toString().trim();
+    }
   } else if (cmd === "cat" && safeRelPath) {
     try {
       const file = readWorkspaceFile(workspaceRoot, safeRelPath);
