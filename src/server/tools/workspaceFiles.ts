@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import type { WorkspaceFileEntry } from "../../shared/types.ts";
@@ -195,10 +196,24 @@ export function writeWorkspaceFile(
   }
 
   const existed = fs.existsSync(targetPath);
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+  const parentDir = path.dirname(targetPath);
+  fs.mkdirSync(parentDir, { recursive: true });
   // Re-verify confinement after mkdirSync
   resolveConfinedWorkspacePath(workspaceDir, normalizedRelative);
-  fs.writeFileSync(targetPath, content, "utf8");
+  const tempPath = path.join(parentDir, `.${path.basename(targetPath)}.${crypto.randomUUID()}.tmp`);
+  try {
+    fs.writeFileSync(tempPath, content, "utf8");
+    fs.renameSync(tempPath, targetPath);
+  } catch (err) {
+    if (fs.existsSync(tempPath)) {
+      try {
+        fs.unlinkSync(tempPath);
+      } catch {
+        // best-effort cleanup
+      }
+    }
+    throw err;
+  }
   const stat = fs.statSync(targetPath);
 
   return {

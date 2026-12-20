@@ -28,6 +28,7 @@ export interface AppConfig {
   totpMaxAttempts: number;
   totpWindowMs: number;
   secretKeyHex: string;
+  usingEphemeralSecretKey: boolean;
   sessionTtlMs: number;
   ownerPasscodeEnv: string;
   allowedGithubRepos: string[];
@@ -48,7 +49,7 @@ function parseIntOrDefault(value: string | undefined, fallback: number): number 
 const EPHEMERAL_FALLBACK_KEY = crypto.randomBytes(32).toString("hex");
 
 export function loadConfig(): AppConfig {
-  const host = process.env.HOST?.trim() || "0.0.0.0";
+  const host = process.env.HOST?.trim() || "127.0.0.1";
   const port = parseIntOrDefault(process.env.PORT, 3000);
   const appUrl = process.env.APP_URL?.trim();
 
@@ -71,7 +72,14 @@ export function loadConfig(): AppConfig {
   }
 
   const rawKey = process.env.SECRET_KEY_HEX?.trim() || "";
-  const secretKeyHex = /^[0-9a-fA-F]{64}$/.test(rawKey) ? rawKey : EPHEMERAL_FALLBACK_KEY;
+  const hasValidSecretKey = /^[0-9a-fA-F]{64}$/.test(rawKey);
+  const secretKeyHex = hasValidSecretKey ? rawKey : EPHEMERAL_FALLBACK_KEY;
+  if (!hasValidSecretKey) {
+    console.warn(
+      "[config] SECRET_KEY_HEX is missing or invalid (expected 64 hex chars). " +
+        "Using an ephemeral key — encrypted TOTP secrets will NOT persist across restarts."
+    );
+  }
 
   const allowedReposRaw =
     process.env.ALLOWED_GITHUB_REPOS?.trim() || "owner/personal-ai-bot,owner/fx-workspace";
@@ -95,6 +103,7 @@ export function loadConfig(): AppConfig {
     totpMaxAttempts: parseIntOrDefault(process.env.TOTP_MAX_ATTEMPTS, 5),
     totpWindowMs: parseIntOrDefault(process.env.TOTP_WINDOW_MS, 900_000),
     secretKeyHex,
+    usingEphemeralSecretKey: !hasValidSecretKey,
     sessionTtlMs: parseIntOrDefault(process.env.SESSION_TTL_MS, 1000 * 60 * 60 * 24 * 7),
     ownerPasscodeEnv: process.env.OWNER_PASSCODE?.trim() || "",
     allowedGithubRepos,

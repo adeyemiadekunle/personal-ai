@@ -36,7 +36,20 @@ export class PolicyEngine {
 
   constructor(policyPath: string, allowedGithubRepos: string[], workspaceDir: string) {
     const raw = fs.readFileSync(policyPath, "utf8");
-    this.policy = JSON.parse(raw) as RiskPolicyConfig;
+    const parsed = JSON.parse(raw) as RiskPolicyConfig;
+    if (
+      !parsed ||
+      typeof parsed !== "object" ||
+      (parsed.defaultTier !== 0 && parsed.defaultTier !== 1 && parsed.defaultTier !== 2) ||
+      typeof parsed.defaultIdempotent !== "boolean" ||
+      !Array.isArray(parsed.rules) ||
+      !parsed.taintEscalation ||
+      !Array.isArray(parsed.taintEscalation.blockToolsWhenTainted) ||
+      !Array.isArray(parsed.sensitiveScreenPatterns)
+    ) {
+      throw new Error(`Invalid risk policy schema in ${policyPath}.`);
+    }
+    this.policy = parsed;
     const mergedRepos = new Set([
       ...(this.policy.allowedGithubRepos ?? []),
       ...allowedGithubRepos
@@ -141,24 +154,47 @@ export class PolicyEngine {
     }
 
     if (
-      (params.toolName.startsWith("fs.") || params.toolName.startsWith("shell.")) &&
-      typeof params.args.path === "string"
+      params.toolName.startsWith("fs.") ||
+      params.toolName.startsWith("shell.") ||
+      params.toolName.startsWith("workspace.")
     ) {
-      const targetPath = path.resolve(this.workspaceDir, params.args.path);
-      if (targetPath !== this.workspaceDir && !targetPath.startsWith(this.workspaceDir + path.sep)) {
-        return {
-          allowed: false,
-          blockedReason: `Path "${params.args.path}" escapes confined workspace directory.`,
-          baseTier,
-          effectiveTier: 2,
-          escalatedByTaint: false,
-          idempotent: false,
-          untrustedSource,
-          executionLayer,
-          matchedRule,
-          canonicalArgs,
-          argsHash
-        };
+      for (const argKey of ["path", "relativePath", "subDir"] as const) {
+        const candidate = params.args[argKey];
+        if (typeof candidate !== "string" || !candidate.trim()) continue;
+        if (candidate.includes("\0")) {
+          return {
+            allowed: false,
+            blockedReason: `Path "${candidate}" contains an invalid null byte.`,
+            baseTier,
+            effectiveTier: 2,
+            escalatedByTaint: false,
+            idempotent: false,
+            untrustedSource,
+            executionLayer,
+            matchedRule,
+            canonicalArgs,
+            argsHash
+          };
+        }
+        const targetPath = path.resolve(this.workspaceDir, candidate);
+        if (
+          (argKey !== "path" && path.isAbsolute(candidate)) ||
+          (targetPath !== this.workspaceDir && !targetPath.startsWith(this.workspaceDir + path.sep))
+        ) {
+          return {
+            allowed: false,
+            blockedReason: `Path "${candidate}" escapes confined workspace directory.`,
+            baseTier,
+            effectiveTier: 2,
+            escalatedByTaint: false,
+            idempotent: false,
+            untrustedSource,
+            executionLayer,
+            matchedRule,
+            canonicalArgs,
+            argsHash
+          };
+        }
       }
     }
 
