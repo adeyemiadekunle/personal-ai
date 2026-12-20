@@ -15,58 +15,297 @@
     ]
   },
   "allowedGithubRepos": [
-    "owner/personal-ai-bot",
-    "owner/fx-workspace"
+    "adeyemiadekunle/kunl",
+    "adeyemiadekunle/personal-ai"
   ],
   "rules": [
-    { "match": "github.list_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.search_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.get_issue", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 2 },
-    { "match": "github.get_pull_request", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 2 },
-    { "match": "github.get_*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 2 },
-    { "match": "github.create_branch", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.create_pull_request", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.merge_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.push_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "github.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-
-    { "match": "gmail.list_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "gmail.search_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "gmail.get_message", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 1 },
-    { "match": "gmail.get_*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 1 },
-    { "match": "gmail.create_draft", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "gmail.update_draft", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "gmail.send_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "gmail.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-
-    { "match": "calendar.list_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "calendar.get_*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 1 },
-    { "match": "calendar.create_event", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "calendar.update_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "calendar.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-
-    { "match": "workspace.list_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "workspace.read_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "workspace.search_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "workspace.write_*", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "workspace.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 },
-
-    { "match": "gdrive.search_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "gdrive.get_*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 2 },
-    { "match": "gdrive.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 2 },
-    { "match": "gdocs.get_*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 2 },
-
-    { "match": "browser.*", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 3 },
-
-    { "match": "computer.screenshot", "tier": 0, "idempotent": true, "untrustedSource": true, "executionLayer": 4 },
-    { "match": "computer.focus_window", "tier": 1, "idempotent": false, "untrustedSource": false, "executionLayer": 4 },
-    { "match": "computer.click", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 4 },
-    { "match": "computer.type_text", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 4 },
-    { "match": "computer.keypress", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 4 },
-
-    { "match": "shell.*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 4 },
-    { "match": "fs.read_*", "tier": 0, "idempotent": true, "untrustedSource": false, "executionLayer": 1 },
-    { "match": "fs.delete_*", "tier": 2, "idempotent": false, "untrustedSource": false, "executionLayer": 1 }
+    {
+      "match": "github.list_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.search_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.get_issue",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.get_pull_request",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.get_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.create_branch",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.create_pull_request",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.merge_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.push_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "github.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "gmail.list_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.search_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.get_message",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.get_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.create_draft",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.update_draft",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.send_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gmail.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "calendar.list_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "calendar.get_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 1
+    },
+    {
+      "match": "calendar.create_event",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "calendar.update_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "calendar.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "workspace.list_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "workspace.read_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "workspace.search_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "workspace.write_*",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "workspace.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "gdrive.search_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "gdrive.get_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 2
+    },
+    {
+      "match": "gdrive.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 2
+    },
+    {
+      "match": "gdocs.get_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 2
+    },
+    {
+      "match": "browser.*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 3
+    },
+    {
+      "match": "computer.screenshot",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": true,
+      "executionLayer": 4
+    },
+    {
+      "match": "computer.focus_window",
+      "tier": 1,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 4
+    },
+    {
+      "match": "computer.click",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 4
+    },
+    {
+      "match": "computer.type_text",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 4
+    },
+    {
+      "match": "computer.keypress",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 4
+    },
+    {
+      "match": "shell.*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 4
+    },
+    {
+      "match": "fs.read_*",
+      "tier": 0,
+      "idempotent": true,
+      "untrustedSource": false,
+      "executionLayer": 1
+    },
+    {
+      "match": "fs.delete_*",
+      "tier": 2,
+      "idempotent": false,
+      "untrustedSource": false,
+      "executionLayer": 1
+    }
   ],
   "sensitiveScreenPatterns": [
     "password",
