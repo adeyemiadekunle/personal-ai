@@ -1,3 +1,5 @@
+import dns from "node:dns/promises";
+import net from "node:net";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { createMcpAdapter, type McpAdapter, type McpClient } from "libfx/mcp";
@@ -14,6 +16,59 @@ interface ConnectedMcpEntry {
   tools: AgentTool[];
 }
 
+function isDisallowedIp(rawIp: string): boolean {
+  const ip = rawIp.trim().toLowerCase();
+  if (!ip) return true;
+
+  // Handle IPv4-mapped IPv6 addresses (e.g., ::ffff:127.0.0.1 or ::ffff:7f00:1)
+  if (ip.startsWith("::ffff:")) {
+    const tail = ip.slice(7);
+    if (net.isIPv4(tail)) {
+      return isDisallowedIp(tail);
+    }
+    const parts = tail.split(":");
+    if (parts.length === 2) {
+      const hi = Number.parseInt(parts[0], 16);
+      const lo = Number.parseInt(parts[1], 16);
+      if (Number.isFinite(hi) && Number.isFinite(lo)) {
+        const ipv4 = `${(hi >>> 8) & 0xff}.${hi & 0xff}.${(lo >>> 8) & 0xff}.${lo & 0xff}`;
+        return isDisallowedIp(ipv4);
+      }
+    }
+    return true;
+  }
+
+  const family = net.isIP(ip);
+  if (family === 4) {
+    const octets = ip.split(".").map((n) => Number.parseInt(n, 10));
+    if (octets.length !== 4 || octets.some((n) => !Number.isFinite(n))) return true;
+    const [a, b] = octets;
+    return (
+      a === 0 || // 0.0.0.0/8
+      a === 10 || // 10.0.0.0/8
+      a === 127 || // 127.0.0.0/8
+      (a === 169 && b === 254) || // 169.254.0.0/16 (link-local & cloud metadata)
+      (a === 172 && b >= 16 && b <= 31) || // 172.16.0.0/12
+      (a === 192 && b === 168) // 192.168.0.0/16
+    );
+  }
+
+  if (family === 6) {
+    return (
+      ip === "::" ||
+      ip === "::1" ||
+      ip.startsWith("fc") || // fc00::/7 ULA
+      ip.startsWith("fd") || // fc00::/7 ULA
+      ip.startsWith("fe8") || // fe80::/10 link-local
+      ip.startsWith("fe9") ||
+      ip.startsWith("fea") ||
+      ip.startsWith("feb")
+    );
+  }
+
+  return false;
+}
+
 export function validateMcpServerUrl(rawUrl: string): URL {
   let parsed: URL;
   try {
@@ -26,23 +81,36 @@ export function validateMcpServerUrl(rawUrl: string): URL {
     throw new Error("Live MCP server URLs must use https://.");
   }
 
-  const host = parsed.hostname.toLowerCase();
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
   if (
     host === "localhost" ||
-    host === "127.0.0.1" ||
-    host === "::1" ||
-    host === "[::1]" ||
-    host === "0.0.0.0" ||
+    host.endsWith(".localhost") ||
     host.endsWith(".local") ||
-    host.startsWith("10.") ||
-    host.startsWith("192.168.") ||
-    host.startsWith("169.254.") ||
-    /^172\.(1[6-9]|2\d|3[0-1])\./.test(host)
+    isDisallowedIp(host)
   ) {
     throw new Error("SSRF protection blocked private, loopback, or metadata MCP host.");
   }
 
   return parsed;
+}
+
+async function resolveAndValidateMcpHost(parsed: URL): Promise<void> {
+  const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (net.isIP(host) !== 0) {
+    if (isDisallowedIp(host)) {
+      throw new Error("SSRF protection blocked private, loopback, or metadata MCP IP.");
+    }
+    return;
+  }
+  const records = await dns.lookup(host, { all: true, verbatim: true });
+  if (records.length === 0) {
+    throw new Error(`Could not resolve MCP host "${host}".`);
+  }
+  for (const record of records) {
+    if (isDisallowedIp(record.address)) {
+      throw new Error("SSRF protection blocked MCP host resolving to a private or loopback IP.");
+    }
+  }
 }
 
 function sanitizePrefix(raw: string): string {
@@ -79,6 +147,7 @@ export class LiveMcpManager {
 
   async addAndConnect(params: { name: string; url: string; prefix?: string }): Promise<LiveMcpServerRecord> {
     const parsed = validateMcpServerUrl(params.url);
+    await resolveAndValidateMcpHost(parsed);
     const name = params.name.trim().slice(0, 48) || parsed.hostname;
     const prefix = sanitizePrefix(params.prefix || name);
 
@@ -125,6 +194,7 @@ export class LiveMcpManager {
 
     try {
       const parsed = validateMcpServerUrl(urlStr);
+      await resolveAndValidateMcpHost(parsed);
       const client = new Client({ name: "personal-ai-bot-v2", version: "2.0.0" });
       const transport = new StreamableHTTPClientTransport(parsed);
       await client.connect(transport);

@@ -59,11 +59,15 @@ function deriveKey(secretKeyHex: string): Buffer {
   throw new Error("SECRET_KEY_HEX must be a 32-byte hex string.");
 }
 
+const TOTP_FAILURES_KEY = "totp_failures";
+const TOTP_LAST_USED_STEP_KEY = "totp_last_used_step";
+
 /**
  * Rate-limited RFC 6238 TOTP fallback encrypted at rest with AES-256-GCM in SQLite.
+ * Failure timestamps and the last accepted time step are persisted in `app_settings`
+ * so lockouts survive restarts and codes cannot be replayed inside their ±1 step window.
  */
 export class TotpFallback {
-  private failures: number[] = [];
   private readonly db: AgentDatabase;
   private readonly secretKeyHex: string;
   private readonly maxAttempts: number;
@@ -98,6 +102,7 @@ export class TotpFallback {
       encryptedSecret: `${iv.toString("hex")}:${tag.toString("hex")}:${encrypted.toString("hex")}`,
       enabled: false
     });
+    this.db.setAppSetting(TOTP_LAST_USED_STEP_KEY, 0);
 
     const issuer = encodeURIComponent("PersonalAIBot");
     const label = encodeURIComponent(accountLabel);
@@ -108,7 +113,8 @@ export class TotpFallback {
   confirmSetup(code: string): boolean {
     const rec = this.db.getTotp();
     if (!rec) return false;
-    if (!this.verifyCodeInternal(rec.encryptedSecret, code)) {
+    const matchedStep = this.verifyCodeInternal(rec.encryptedSecret, code);
+    if (matchedStep === null) {
       this.recordFailure();
       return false;
     }
@@ -117,7 +123,8 @@ export class TotpFallback {
       enabled: true,
       verifiedAt: Date.now()
     });
-    this.failures = [];
+    this.db.setAppSetting(TOTP_LAST_USED_STEP_KEY, matchedStep);
+    this.clearFailures();
     return true;
   }
 
@@ -127,10 +134,9 @@ export class TotpFallback {
 
   verify(code: string): { ok: boolean; lockedOut: boolean; retryAfterSec?: number } {
     const now = Date.now();
-    this.failures = this.failures.filter((ts) => now - ts < this.windowMs);
-    if (this.failures.length >= this.maxAttempts) {
-      const oldest = this.failures[0];
-      const retryAfterSec = Math.ceil((this.windowMs - (now - oldest)) / 1000);
+    const failures = this.getActiveFailures(now);
+    if (failures.length >= this.maxAttempts) {
+      const retryAfterSec = Math.max(1, Math.ceil((this.windowMs - (now - failures[0])) / 1000));
       return { ok: false, lockedOut: true, retryAfterSec };
     }
 
@@ -139,23 +145,56 @@ export class TotpFallback {
       return { ok: false, lockedOut: false };
     }
 
-    const ok = this.verifyCodeInternal(rec.encryptedSecret, code);
-    if (ok) {
-      this.failures = [];
+    const lastUsedStep = this.getLastUsedStep();
+    const matchedStep = this.verifyCodeInternal(rec.encryptedSecret, code);
+    if (matchedStep !== null && matchedStep > lastUsedStep) {
+      this.db.setAppSetting(TOTP_LAST_USED_STEP_KEY, matchedStep);
+      this.clearFailures();
       return { ok: true, lockedOut: false };
     }
 
-    this.recordFailure();
-    return { ok: false, lockedOut: this.failures.length >= this.maxAttempts };
+    const nextFailures = this.recordFailure(now);
+    if (nextFailures.length >= this.maxAttempts) {
+      const retryAfterSec = Math.max(
+        1,
+        Math.ceil((this.windowMs - (now - nextFailures[0])) / 1000)
+      );
+      return { ok: false, lockedOut: true, retryAfterSec };
+    }
+    return { ok: false, lockedOut: false };
   }
 
-  private recordFailure(): void {
-    this.failures.push(Date.now());
+  private getActiveFailures(now: number): number[] {
+    const saved = this.db.getAppSetting<unknown>(TOTP_FAILURES_KEY);
+    if (!Array.isArray(saved)) return [];
+    const active = saved.filter(
+      (ts): ts is number => typeof ts === "number" && Number.isFinite(ts) && now - ts < this.windowMs
+    );
+    if (active.length !== saved.length) {
+      this.db.setAppSetting(TOTP_FAILURES_KEY, active);
+    }
+    return active;
   }
 
-  private verifyCodeInternal(encryptedSecret: string, code: string): boolean {
+  private recordFailure(now = Date.now()): number[] {
+    const active = this.getActiveFailures(now);
+    active.push(now);
+    this.db.setAppSetting(TOTP_FAILURES_KEY, active);
+    return active;
+  }
+
+  private clearFailures(): void {
+    this.db.setAppSetting(TOTP_FAILURES_KEY, []);
+  }
+
+  private getLastUsedStep(): number {
+    const saved = this.db.getAppSetting<unknown>(TOTP_LAST_USED_STEP_KEY);
+    return typeof saved === "number" && Number.isFinite(saved) ? saved : 0;
+  }
+
+  private verifyCodeInternal(encryptedSecret: string, code: string): number | null {
     const sanitized = code.trim();
-    if (!/^\d{6}$/.test(sanitized)) return false;
+    if (!/^\d{6}$/.test(sanitized)) return null;
 
     try {
       const key = deriveKey(this.secretKeyHex);
@@ -172,14 +211,15 @@ export class TotpFallback {
       const incoming = Buffer.from(sanitized, "utf8");
 
       for (const drift of [-1, 0, 1]) {
-        const candidate = Buffer.from(computeHotp(secret, currentStep + drift), "utf8");
+        const candidateStep = currentStep + drift;
+        const candidate = Buffer.from(computeHotp(secret, candidateStep), "utf8");
         if (candidate.length === incoming.length && crypto.timingSafeEqual(candidate, incoming)) {
-          return true;
+          return candidateStep;
         }
       }
-      return false;
+      return null;
     } catch {
-      return false;
+      return null;
     }
   }
 }

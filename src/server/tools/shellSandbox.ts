@@ -1,8 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { OpenShellClient, type SandboxSpec } from "@ai-openshell/sdk";
 import { parse as parseYaml } from "yaml";
 import type { OpenShellConfig } from "../config/env.ts";
+import { readWorkspaceFile, resolveConfinedWorkspacePath } from "./workspaceFiles.ts";
 
 /**
  * OpenShell-backed sandboxed shell executor (https://github.com/ai-openshell/openshell).
@@ -246,30 +248,61 @@ export async function runSandboxedCommand(params: {
   // Safe local path-confined fallback when OPENSHELL_GATEWAY is not yet connected
   const workspaceRoot = path.resolve(params.workspaceDir);
   fs.mkdirSync(workspaceRoot, { recursive: true, mode: 0o700 });
-  const targetPath = safeRelPath ? path.resolve(workspaceRoot, safeRelPath) : workspaceRoot;
 
   let stdout = "";
+  let stderr = "";
+  let exitCode = 0;
   const cmd = params.command.trim().replace(/\s+/g, " ");
   if (cmd === "pwd") {
     stdout = "/workspace";
   } else if (cmd === "ls") {
-    const entries =
-      fs.existsSync(targetPath) && fs.statSync(targetPath).isDirectory()
-        ? fs.readdirSync(targetPath)
-        : [];
-    stdout =
-      entries.length > 0
-        ? entries.join("\n")
-        : "(empty confined /workspace — set OPENSHELL_GATEWAY to execute against a live OpenShell daemon)";
-  } else if (cmd === "git status") {
-    stdout = "On branch feat/openshell-sandbox\nnothing to commit, working tree clean";
-  } else if (cmd === "git diff --stat") {
-    stdout = " src/server/tools/shellSandbox.ts | OpenShell SDK wired\n 1 file changed";
+    try {
+      const { targetPath } = resolveConfinedWorkspacePath(workspaceRoot, safeRelPath ?? "", {
+        allowRoot: true,
+        mustExist: true
+      });
+      if (!fs.statSync(targetPath).isDirectory()) {
+        exitCode = 1;
+        stderr = `Path is not a directory: ${safeRelPath ?? "."}`;
+      } else {
+        const entries = fs
+          .readdirSync(targetPath, { withFileTypes: true })
+          .filter((d) => !d.isSymbolicLink())
+          .map((d) => d.name);
+        stdout =
+          entries.length > 0
+            ? entries.join("\n")
+            : "(empty confined /workspace — set OPENSHELL_GATEWAY to execute against a live OpenShell daemon)";
+      }
+    } catch (err) {
+      exitCode = 1;
+      stderr = err instanceof Error ? err.message : `Failed to list ${safeRelPath ?? "."}`;
+    }
+  } else if (cmd === "git status" || cmd === "git diff --stat") {
+    // Read-only git commands executed directly against the local worktree.
+    // argv[0] is the git binary path; argv.slice(1) are the args.
+    try {
+      const result = execFileSync(argv[0], argv.slice(1), {
+        cwd: workspaceRoot,
+        encoding: "utf8",
+        timeout: 10000,
+        maxBuffer: 1024 * 1024
+      });
+      stdout = result.trim();
+      exitCode = 0;
+    } catch (err) {
+      const e = err as NodeJS.ErrnoException & { exitCode?: number; stdout?: string; stderr?: string };
+      exitCode = e.exitCode ?? 1;
+      stdout = (e.stdout ?? "").toString().trim();
+      stderr = (e.stderr ?? e.message ?? `git ${cmd} failed`).toString().trim();
+    }
   } else if (cmd === "cat" && safeRelPath) {
-    if (!fs.existsSync(targetPath) || fs.statSync(targetPath).isDirectory()) {
-      stdout = `(file not found in /workspace: ${safeRelPath})`;
-    } else {
-      stdout = fs.readFileSync(targetPath, "utf8").slice(0, 4096);
+    try {
+      const file = readWorkspaceFile(workspaceRoot, safeRelPath);
+      stdout = file.content.slice(0, 4096);
+    } catch (err) {
+      exitCode = 1;
+      stderr = err instanceof Error ? err.message : `Failed to read ${safeRelPath}`;
     }
   }
 
@@ -281,8 +314,8 @@ export async function runSandboxedCommand(params: {
     policySummary,
     workspaceRoot: "/workspace",
     argv,
-    exitCode: 0,
+    exitCode,
     stdout,
-    stderr: ""
+    stderr
   };
 }
